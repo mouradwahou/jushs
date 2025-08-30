@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SchoolHub</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"/>
+<style>
+:root {
+  --bg: linear-gradient(to bottom, #e0f7fa, #80deea);
+  --text: #0f1724;
+  --card:#fff;
+}
+body{margin:0;font-family:'Cairo',sans-serif;background:var(--bg);color:var(--text);}
+header{padding:16px;display:flex;justify-content:space-between;align-items:center;background:#fff;box-shadow:0 4px 12px rgba(0,0,0,0.05);}
+header .title{font-size:22px;font-weight:700;}
+main{padding:16px;max-width:1000px;margin:auto;}
+.card{background:var(--card);border-radius:16px;padding:20px;box-shadow:0 6px 20px rgba(8,30,70,0.06);margin-bottom:16px;}
+.btn{padding:14px 20px;border:none;border-radius:12px;color:#fff;font-weight:700;cursor:pointer;margin:6px;display:inline-flex;align-items:center;gap:12px;font-size:20px;transition:0.3s;width:100%;}
+.btn:hover{opacity:0.85;}
+input,textarea,select{padding:10px;border-radius:8px;border:1px solid #e6eef8;width:100%;margin-bottom:10px;}
+.grid{display:grid;grid-template-columns:1fr;gap:14px;}
+table{width:100%;border-collapse:collapse;margin-top:10px;}
+th,td{border:1px solid #ddd;padding:8px;text-align:center;}
+th{background:#f4f4f4;}
+.hidden{display:none;}
+.notification{position:fixed;top:16px;right:16px;background:#4ECDC4;color:#fff;padding:12px 20px;border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,0.2);display:none;z-index:9999;}
+</style>
+</head>
+<body>
+<header>
+<div class="title">SchoolHub</div>
+<div id="userStatus" style="font-size:14px;">غير مسجل</div>
+</header>
+<div class="notification" id="notify"></div>
+<main>
+<div id="welcomeMessage" class="card" style="text-align:center;margin:20px auto;padding:30px;font-size:24px;font-weight:700;color:#1a237e;background:#fff3e0;border-radius:20px;box-shadow:0 6px 20px rgba(0,0,0,0.1);">
+مرحبًا بك في SchoolHub! 🌟
+</div>
+
+<div id="loginSection" class="card" style="text-align:center;background:#ffe0b2;">
+<h2 style="margin-bottom:16px;font-size:22px;">اختر وضعك</h2>
+<button id="btnTeacher" class="btn" style="background:#1a535c;font-size:20px;"><i class="fa fa-chalkboard-teacher"></i> الأستاذ</button>
+<button id="btnStudent" class="btn" style="background:#4ECDC4;font-size:20px;"><i class="fa fa-user-graduate"></i> التلميذ</button>
+</div>
+
+<div id="teacherSection" class="hidden card">
+<h2>اختر المادة</h2>
+<div id="teacherSubjects" class="grid"></div>
+<div id="teacherSubjectPage" class="hidden card"></div>
+</div>
+
+<div id="studentSection" class="hidden card">
+<h2>المواد</h2>
+<div id="studentSubjects" class="grid"></div>
+<div id="studentSubjectPage" class="hidden card"></div>
+</main>
+
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore-compat.js"></script>
+<script>
+// Firebase
+const firebaseConfig = {
+  apiKey: "AIzaSyADxy16wsWsJel0-hJiWHOvNX0f-kQ_vfw",
+  authDomain: "wahoum2009.firebaseapp.com",
+  projectId: "wahoum2009",
+  storageBucket: "wahoum2009.firebasestorage.app",
+  messagingSenderId: "901798138717",
+  appId: "1:901798138717:web:a949e68e3f151bcdd98eb4"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
+// بيانات
+const teacherPasswords = {'عربية':'200901','فرنسية':'200902','إنجليزية':'200903','رياضيات':'200904','رياضة':'200905','فيزياء':'200906','علوم':'200907','اجتماعيات':'200908','تربية إسلامية':'200909'};
+const subjectColors = {'عربية':'#FF6B6B','فرنسية':'#4ECDC4','إنجليزية':'#1A535C','رياضيات':'#FFD93D','رياضة':'#FF9F1C','فيزياء':'#6A0572','علوم':'#1982C4','اجتماعيات':'#8AC926','تربية إسلامية':'#FF6F91'};
+const subjectIcons = {'عربية':'fa-book-open','فرنسية':'fa-book','إنجليزية':'fa-book','رياضيات':'fa-square-root-variable','رياضة':'fa-basketball','فيزياء':'fa-atom','علوم':'fa-flask','اجتماعيات':'fa-globe','تربية إسلامية':'fa-mosque'};
+
+// DOM
+const btnTeacher=document.getElementById('btnTeacher');
+const btnStudent=document.getElementById('btnStudent');
+const loginSection=document.getElementById('loginSection');
+const teacherSection=document.getElementById('teacherSection');
+const studentSection=document.getElementById('studentSection');
+const teacherSubjects=document.getElementById('teacherSubjects');
+const studentSubjects=document.getElementById('studentSubjects');
+const teacherSubjectPage=document.getElementById('teacherSubjectPage');
+const studentSubjectPage=document.getElementById('studentSubjectPage');
+const userStatus=document.getElementById('userStatus');
+const welcomeMessage=document.getElementById('welcomeMessage');
+const notify=document.getElementById('notify');
+let currentSubject='';
+
+// Notification
+function showNotification(msg){
+  notify.textContent=msg;
+  notify.style.display='block';
+  setTimeout(()=>{notify.style.display='none';},3000);
+}
+
+// تسجيل الدخول
+btnTeacher.addEventListener('click',()=>{
+  loginSection.classList.add('hidden');
+  teacherSection.classList.remove('hidden');
+  userStatus.textContent='مسجل كأستاذ';
+  welcomeMessage.textContent='مرحبًا بك أيها الأستاذ/الأستاذة! نتمنى لك عامًا دراسيًا مليئًا بالنجاح والإبداع 🎓📚';
+  renderTeacherSubjects();
+});
+btnStudent.addEventListener('click',()=>{
+  loginSection.classList.add('hidden');
+  studentSection.classList.remove('hidden');
+  userStatus.textContent='متصفح التلاميذ';
+  welcomeMessage.textContent='مرحبًا بك أيها التلميذ! نتمنى لك عامًا دراسيًا موفقًا مليئًا بالتعلم والإنجاز 🌟📖';
+  renderStudentSubjects();
+});
+
+// Render subjects
+function renderTeacherSubjects(){
+  teacherSubjects.innerHTML='';
+  for(const sub in teacherPasswords){
+    const btn=document.createElement('button');
+    btn.className='btn';
+    btn.style.background=subjectColors[sub];
+    btn.innerHTML=`<i class='fa ${subjectIcons[sub]}'></i> ${sub}`;
+    btn.addEventListener('click',()=>{
+      const pw=prompt('ادخل كلمة السر للمادة: '+sub);
+      if(pw===teacherPasswords[sub]){
+        currentSubject=sub;
+        loadTeacherSubject(sub);
+      } else alert('كلمة السر خاطئة');
+    });
+    teacherSubjects.appendChild(btn);
+  }
+}
+function renderStudentSubjects(){
+  studentSubjects.innerHTML='';
+  for(const sub in subjectColors){
+    const btn=document.createElement('button');
+    btn.className='btn';
+    btn.style.background=subjectColors[sub];
+    btn.innerHTML=`<i class='fa ${subjectIcons[sub]}'></i> ${sub}`;
+    btn.addEventListener('click',()=>{currentSubject=sub; loadStudentSubject(sub);});
+    studentSubjects.appendChild(btn);
+  }
+}
+
+// زر العودة
+function createBackButton(container,user){
+  const btn=document.createElement('button');
+  btn.className='btn';
+  btn.style.background='#6c757d';
+  btn.innerHTML='<i class="fa fa-arrow-left"></i> العودة';
+  btn.addEventListener('click',()=>{
+    if(user==='teacher'){teacherSubjectPage.classList.add('hidden');teacherSection.scrollIntoView();}
+    else {studentSubjectPage.classList.add('hidden');studentSection.scrollIntoView();}
+  });
+  container.prepend(btn);
+}
+
+// صفحة المادة للأستاذ
+function loadTeacherSubject(sub){
+  teacherSubjectPage.classList.remove('hidden');
+  teacherSubjectPage.innerHTML='';
+  createBackButton(teacherSubjectPage,'teacher');
+
+  const title = document.createElement('h3');
+  title.textContent = sub;
+  teacherSubjectPage.appendChild(title);
+
+  const btnContainer = document.createElement('div');
+  btnContainer.className = 'grid';
+  teacherSubjectPage.appendChild(btnContainer);
+
+  const types = ['تمارين','فروض','دروس'];
+  types.forEach(type=>{
+    const btn = document.createElement('button');
+    btn.className='btn';
+    btn.style.background=subjectColors[sub];
+    btn.textContent = type;
+    btn.addEventListener('click', ()=>{ loadTeacherData(sub,type); });
+    btnContainer.appendChild(btn);
+  });
+
+  const tableDiv = document.createElement('div');
+  tableDiv.id = 'teacherDataTable';
+  tableDiv.className = 'table-container';
+  teacherSubjectPage.appendChild(tableDiv);
+}
+
+function loadTeacherData(sub,type){
+  const tableDiv=document.getElementById('teacherDataTable');
+  tableDiv.innerHTML='';
+  db.collection(sub).where('type','==',type).onSnapshot(snapshot=>{
+    tableDiv.innerHTML='';
+    let html=`<table><thead><tr><th>النوع</th><th>الاسم</th><th>اليوم</th><th>الساعة</th><th>حذف</th></tr></thead><tbody>`;
+    snapshot.forEach(doc=>{
+      const data=doc.data();
+      html+=`<tr><td>${data.type}</td><td>${data.name}</td><td>${data.day||''}</td><td>${data.time||''}</td><td><button class="btn" style="background:#e53935;font-size:14px;" onclick="deleteItem('${sub}','${doc.id}')">حذف</button></td></tr>`;
+    });
+    html+='</tbody></table>';
+    tableDiv.innerHTML=html;
+  });
+}
+
+function deleteItem(sub,id){db.collection(sub).doc(id).delete().then(()=>{showNotification('تم الحذف');});}
+
+// صفحة المادة للتلاميذ
+function loadStudentSubject(sub){
+  studentSubjectPage.classList.remove('hidden');
+  studentSubjectPage.innerHTML='';
+  createBackButton(studentSubjectPage,'student');
+
+  const title=document.createElement('h3');
+  title.textContent=sub;
+  studentSubjectPage.appendChild(title);
+
+  const tableDiv = document.createElement('div');
+  tableDiv.id='studentDataTable';
+  tableDiv.className='table-container';
+  studentSubjectPage.appendChild(tableDiv);
+
+  db.collection(sub).onSnapshot(snapshot=>{
+    tableDiv.innerHTML='';
+    let html=`<table><thead><tr><th>النوع</th><th>الاسم</th><th>اليوم</th><th>الساعة</th></tr></thead><tbody>`;
+    snapshot.forEach(doc=>{
+      const data=doc.data();
+      html+=`<tr><td>${data.type}</td><td>${data.name}</td><td>${data.day||''}</td><td>${data.time||''}</td></tr>`;
+    });
+    html+='</tbody></table>';
+    tableDiv.innerHTML=html;
+  });
+}
+</script>
+</body>
+</html>
